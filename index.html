@@ -40,6 +40,12 @@
   .install { margin: 22px 0 0; padding: 16px 18px; background: var(--panel); border: 1px solid var(--rule); border-radius: 16px; font-size: 15px; }
   .install p { margin: 0 0 8px; } .install pre { margin: 0; overflow-x: auto; font: 13.5px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; }
   footer { margin: 72px 0 0; padding: 24px 0 48px; border-top: 1px solid var(--rule); font-size: 14px; color: var(--muted); }
+.grid li:focus-within { outline:3px solid var(--link); outline-offset:4px }
+  .meta h3 { padding-right:54px; text-wrap:balance; overflow-wrap:anywhere }
+  .meta p { line-height:1.55; text-wrap:pretty }
+  .links a { min-height:44px; display:inline-flex; align-items:center }
+  .grid li { box-shadow:0 6px 18px #1018280c }
+  @media(max-width:420px) { .grid { grid-template-columns:minmax(0,1fr) } }
 </style>
 <!-- Visit counter for miguelclavel.github.io: which demos are opened and which links are used. No cookies, no IP addresses, nothing typed. Delete this line if you copy the page. -->
 <script src="https://miguelclavel.github.io/track.js" data-site="github-pages" data-endpoint="https://github-pages-log.miguelclavel-1.workers.dev/api/log" defer></script>
