@@ -86,14 +86,13 @@
   // Where a link goes, in words the report and analytics can group by.
   function target(href) {
     var h = String(href || '');
-    if (/^mailto:/i.test(h)) {
-      var subject = (h.match(/[?&]subject=([^&]*)/) || [])[1];
-      var s = ''; try { s = subject ? decodeURIComponent(subject) : ''; } catch (e) { s = subject || ''; }
-      return 'email' + (s ? ':' + s.slice(0, 40) : '');
-    }
+    // A mail link can contain a recipient, a subject and a message body.
+    // Group contact actions by channel before inspecting any URL fields.
+    if (/^mailto:/i.test(h)) return 'email';
     if (/^tel:/i.test(h)) return 'phone';
     if (/^#/.test(h)) return 'anchor:' + h.slice(0, 60);
-    var u; try { u = new URL(h, location.href); } catch (e) { return 'link:' + h.slice(0, 60); }
+    var u; try { u = new URL(h, location.href); } catch (e) { return 'link'; }
+    if (!/^https?:$/.test(u.protocol)) return 'link';
     if (/(^|\.)linkedin\.com$/i.test(u.hostname)) return 'linkedin';
     if (/(^|\.)behance\.net$/i.test(u.hostname)) return 'behance';
     if (/\.pdf$/i.test(u.pathname)) return /resume|cv/i.test(u.pathname) ? 'resume' : 'pdf:' + u.pathname.slice(0, 60);
@@ -207,6 +206,26 @@
   }
 
   window.mcTrack = { log: log, logging: logging, visit: visit, target: target, describe: describe, where: where };
+  // Changes made in other tabs arrive through the storage event. Stop both
+  // channels here. Only a fresh page load can enable them again.
+  function stopTrackingOnPrivacyChange(event) {
+    if (event.storageArea !== localStorage) return;
+
+    var consentChanged = event.key === 'mc-consent-choice';
+    var denied = consentChanged && event.newValue === 'denied';
+    var owner = event.key === 'mc-me' && event.newValue === '1';
+
+    // Clearing all storage sends a null key. In Europe the absence of a
+    // saved choice also disables logging until the next explicit opt in.
+    var cleared = event.key === null || (consentChanged && !event.newValue);
+    if (!owner && !denied && !(inEurope && cleared)) return;
+
+    logging = false;
+    window.mcTrack.logging = false;
+    site.analytics = false;
+  }
+  addEventListener('storage', stopTrackingOnPrivacyChange);
+
   // Clarity replays carry the same visit id as the log, so the report's visit
   // can be found in Clarity (Filters, Custom tags, visit_id).
   if (logging && typeof window.clarity === 'function') { try { window.clarity('set', 'visit_id', visit); } catch (e) {} }
@@ -236,12 +255,18 @@
   // frustration signal: something looked clickable and did not respond.
   var lastClick = { node: null, t: 0, n: 0 };
   document.addEventListener('click', function (e) {
+    if (e.target && e.target.closest && e.target.closest('[data-log-skip],x-dc')) return;
     var d = describe(e.target);
     var node = e.target && e.target.closest ? e.target.closest('a, button, [role], img, h1, h2, h3, p, li, div') : null;
     var now = Date.now();
     var at = where(node || e.target, e.clientX, e.clientY);
     if (node && node === lastClick.node && now - lastClick.t < 700) {
-      if (++lastClick.n === 3) log('action', 'rage:' + (d ? d.label || d.text : clean(node.textContent, 40) || node.tagName.toLowerCase()), { at: at });
+      // For a repeated click outside a control, record only the tag name.
+      // Nearby text may include a visitor's input.
+      if (++lastClick.n === 3) {
+        var clicked = d ? d.label || d.text : node.tagName.toLowerCase();
+        log('action', 'rage:' + clicked, { at: at });
+      }
     } else lastClick = { node: node, t: now, n: 1 };
     lastClick.t = now;
     if (d) { clicks++; log(d.kind, d.text, { label: d.label, at: at }); }
@@ -300,8 +325,9 @@
   var errors = 0;
   addEventListener('error', function (e) {
     if (!e || !e.message || errors >= 5) return;
-    var file = String(e.filename || '');
-    if (file && file.indexOf(location.origin) !== 0) return;
+    // Keep the script path and line number. Drop query strings and fragments.
+    var file = String(e.filename || '').split(/[?#]/)[0];
+    if (file && file.indexOf(location.origin + '/') !== 0) return;
     errors++;
     log('error', String(e.message).slice(0, 160) + (file ? ' @ ' + file.replace(location.origin, '') + ':' + (e.lineno || 0) : ''));
   });
